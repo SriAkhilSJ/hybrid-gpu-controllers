@@ -39,6 +39,13 @@ MAX_RETRIES = int(os.getenv("HGC_MAX_RETRIES", "3"))
 RETRY_BACKOFF_SECONDS = int(os.getenv("HGC_RETRY_BACKOFF_SECONDS", "5"))
 TASK_TIMEOUT_SECONDS = int(os.getenv("HGC_TASK_TIMEOUT_SECONDS", "300"))
 
+# OpenAI-compatible gateway (input -> Cloud Router -> output). Localhost by default.
+GATEWAY_HOST = os.getenv("HGC_GATEWAY_HOST", "127.0.0.1")
+GATEWAY_PORT = int(os.getenv("HGC_GATEWAY_PORT", "8787"))
+# Optional bearer token clients must present to the gateway; empty = no auth (loopback only).
+GATEWAY_API_KEY = os.getenv("HGC_GATEWAY_API_KEY", "")
+HEALTH_INTERVAL_SECONDS = int(os.getenv("HGC_HEALTH_INTERVAL_SECONDS", "30"))
+
 # Safety
 REQUIRE_APPROVAL_FOR_PAID = os.getenv("HGC_REQUIRE_APPROVAL_FOR_PAID", "true").lower() == "true"
 REQUIRE_APPROVAL_FOR_DEPLOY = os.getenv("HGC_REQUIRE_APPROVAL_FOR_DEPLOY", "true").lower() == "true"

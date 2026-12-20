@@ -63,9 +63,10 @@ class CloudRouter:
                 out.append({"name": t.name, "base_url": t.base_url, **E.probe(client, t, model)})
         return out
 
-    def route_chat(self, messages: list[dict], model: str | None = None) -> dict:
+    def route_chat(self, messages: list[dict], model: str | None = None,
+                   extra: dict | None = None) -> dict:
         """Dispatch to the reachable endpoint serving the fixed model. Never substitutes."""
-        return E.route_chat(messages, model or settings.FIXED_MODEL)
+        return E.route_chat(messages, model or settings.FIXED_MODEL, extra=extra)
 
     def monitor(self) -> dict:
         return {"providers": [self.check_quota(p["name"]) for p in self.discover()],

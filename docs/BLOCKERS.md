@@ -56,9 +56,20 @@ However, Colibri does not need a GPU. A **CPU** cloud workspace (Codespaces) can
   `codespace` scope, so this agent cannot create/list Codespaces via CLI until the user runs
   `gh auth refresh -h github.com -s codespace`.
 
+## 8. Kaggle MCP and Colab MCP are agent tools, not inference endpoints
+- Kaggle MCP (https://www.kaggle.com/mcp) exposes Kaggle resources to MCP clients.
+- Google's Colab MCP (googlecolab/colab-mcp; remote https://colaboratory.googleapis.com/mcp)
+  lets an agent drive Colab notebooks/runtimes and execute code.
+- Neither is an OpenAI-compatible chat-completions server. They cannot be placed directly in
+  the Cloud Router endpoint failover chain; they could only serve as tool integrations, or
+  host a Colibri/OpenAI server that is tunneled and registered as an `HGC_ENDPOINTS` target
+  (subject to the free-tier limits and terms above).
+
 ## Conclusion
 The 24/7 **cloud GPU** + custom model architecture cannot be built on free tiers.
 But Colibri + `inkling2-mini-iq2` **can** run in a free CPU cloud workspace (Codespaces),
 which is the realistic substitute. The prototype software (controller, job queue, SQLite,
-router, adapter, MCP tool layer, safety, recovery) is implemented and tested; the cloud
-workspace bootstrap lives in `.devcontainer/` and `cloud/`.
+router, OpenAI-compatible gateway, automation supervisor, adapter, MCP tool layer, safety,
+recovery) is implemented and tested; the cloud workspace bootstrap lives in `.devcontainer/`
+and `cloud/`. The gateway + health-monitor automation loop runs continuously on the laptop,
+but "24/7 model availability" depends on at least one upstream endpoint being awake.

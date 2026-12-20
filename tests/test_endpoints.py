@@ -1,4 +1,4 @@
-import sys, os
+import sys, os, json
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import httpx
 from src.router import endpoints as E
@@ -53,6 +53,54 @@ def test_route_chat_success():
                        client_factory=lambda: _client(handler))
     assert res["ok"] and res["model"] == MODEL
     assert res["response"]["choices"][0]["message"]["content"] == "hi"
+
+
+def test_route_chat_fails_over_on_dispatch_error_same_attempt():
+    posts = []
+
+    def handler(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": MODEL}]})
+        body = json.loads(req.content)
+        posts.append({"url": str(req.url), "body": body})
+        if "first.test" in str(req.url):
+            return httpx.Response(500, json={"error": "boom"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "from-second"}}]})
+
+    env = {"HGC_OPENAI_BASE_URL": "http://first.test/v1"}
+    res = E.route_chat([{"role": "user", "content": "hi"}], MODEL,
+                       env=env, max_retries=1, backoff=0, extra={"temperature": 0.1},
+                       client_factory=lambda: _client(handler))
+    assert res["ok"] is True
+    assert res["target"] == "local-colibri"
+    assert res["attempts"] == 1
+    assert res["failover_used"] is True
+    assert "openai-endpoint" in res["skipped"]
+    assert [p["url"] for p in posts] == [
+        "http://first.test/v1/chat/completions",
+        "http://127.0.0.1:8000/v1/chat/completions",
+    ]
+    assert posts[1]["body"]["model"] == MODEL
+    assert posts[1]["body"]["temperature"] == 0.1
+
+
+def test_route_chat_extra_cannot_override_model_or_messages():
+    seen = []
+
+    def handler(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": MODEL}]})
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    E.route_chat([{"role": "user", "content": "real"}], MODEL,
+                 env={"HGC_OPENAI_BASE_URL": "http://only.test/v1"},
+                 max_retries=1, backoff=0,
+                 extra={"model": "evil", "messages": [], "max_tokens": 5},
+                 client_factory=lambda: _client(handler))
+    assert seen[0]["model"] == MODEL
+    assert seen[0]["messages"] == [{"role": "user", "content": "real"}]
+    assert seen[0]["max_tokens"] == 5
 
 
 def test_route_chat_no_endpoint_serving_model():

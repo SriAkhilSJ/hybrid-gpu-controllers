@@ -63,10 +63,11 @@ def discover_targets(env: Optional[dict] = None) -> list[EndpointTarget]:
     return targets
 
 
-def probe(client: httpx.Client, target: EndpointTarget, model: str) -> dict:
+def probe(client: httpx.Client, target: EndpointTarget, model: str,
+          timeout: float = 10.0) -> dict:
     url = f"{target.base_url.rstrip('/')}/models"
     try:
-        r = client.get(url, headers=target.headers())
+        r = client.get(url, headers=target.headers(), timeout=timeout)
         if r.status_code != 200:
             return {"name": target.name, "ok": False, "status": r.status_code,
                     "reason": f"HTTP {r.status_code}"}
@@ -97,10 +98,16 @@ def route_chat(messages: list[dict], model: str, *,
                max_retries: int | None = None,
                backoff: float | None = None,
                client_factory: Callable[[], httpx.Client] | None = None,
-               timeout: float = 120.0) -> dict:
+               timeout: float = 120.0,
+               probe_timeout: float = 10.0,
+               extra: Optional[dict] = None) -> dict:
     """Dispatch a chat request to the first reachable endpoint serving `model`.
 
-    Bounded retries; never changes `model`.
+    Failover chain: targets are tried in configured order within each attempt.
+    A target that is down, returns a non-200, or reports a different model is
+    skipped. `model` is never changed. `extra` carries whitelisted OpenAI
+    request options (temperature, max_tokens, ...) but can never override
+    `model` or `messages`. Bounded retries; never substitutes the model.
     """
     env = os.environ if env is None else env
     targets = discover_targets(env)
@@ -108,23 +115,37 @@ def route_chat(messages: list[dict], model: str, *,
     wait = settings.RETRY_BACKOFF_SECONDS if backoff is None else backoff
     make_client = client_factory or (lambda: httpx.Client(timeout=timeout))
 
+    body: dict = {"model": model, "messages": messages}
+    if extra:
+        for k, v in extra.items():
+            if k not in ("model", "messages"):
+                body[k] = v
+    body["model"] = model
+    body["messages"] = messages
+
     last_log: list[dict] = []
     for attempt in range(1, retries + 1):
         with make_client() as client:
-            target, log = select_target(client, targets, model)
-            last_log = log
-            if target is not None:
-                body = {"model": model, "messages": messages}
+            log: list[dict] = []
+            for idx, t in enumerate(targets):
+                p = probe(client, t, model, timeout=probe_timeout)
+                log.append({"name": t.name, "base_url": t.base_url, **p})
+                if not (p.get("ok") and p.get("model_present")):
+                    continue
                 try:
-                    r = client.post(f"{target.base_url}/chat/completions",
-                                    headers=target.headers(), json=body)
+                    r = client.post(f"{t.base_url}/chat/completions",
+                                    headers=t.headers(), json=body)
                     if r.status_code == 200:
-                        return {"ok": True, "target": target.name, "base_url": target.base_url,
-                                "model": model, "attempts": attempt, "probes": log,
-                                "response": r.json()}
-                    last_log.append({"name": target.name, "dispatch_status": r.status_code})
+                        return {"ok": True, "target": t.name, "base_url": t.base_url,
+                                "model": model, "attempts": attempt,
+                                "failover_used": idx > 0,
+                                "skipped": [x["name"] for x in log if x.get("name") != t.name
+                                            and not (x.get("ok") and x.get("model_present"))],
+                                "probes": log, "response": r.json()}
+                    log.append({"name": t.name, "dispatch_status": r.status_code})
                 except Exception as e:
-                    last_log.append({"name": target.name, "dispatch_error": str(e)[:200]})
+                    log.append({"name": t.name, "dispatch_error": str(e)[:200]})
+            last_log = log
         if attempt < retries and wait > 0:
             time.sleep(wait)
     return {"ok": False, "model": model, "attempts": retries,

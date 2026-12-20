@@ -4,12 +4,14 @@ Date: 2026-12-20
 Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\python.exe)
 
 ## Results
-- pytest: 20 passed, 0 failed
+- pytest: 36 passed, 0 failed
   - test_store: 4
   - test_job_queue: 3
   - test_router: 5
   - test_adapter: 3
-  - test_endpoints: 5 (new)
+  - test_endpoints: 7 (2 new)
+  - test_gateway: 10 (new)
+  - test_automation: 4 (new)
 
 ## What was tested
 - SQLite CRUD, checkpoints, quota (mocked temp DB).
@@ -17,8 +19,30 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
 - Cloud router discovery, selection (colibri-local), activation (free providers unavailable, colibri available), monitor.
 - OpenAI-compatible adapter via httpx MockTransport (health, chat, fixed model).
 - Endpoint routing (`src/router/endpoints.py`): target discovery order/dedup, /models probe,
-  model-mismatch skip (no substitution), dispatch success, bounded retry failure when no
-  endpoint serves the fixed model.
+  model-mismatch skip (no substitution), in-attempt failover on dispatch 500 from primary to
+  local fallback, whitelisted option passthrough (temperature/max_tokens), extra fields cannot
+  override model/messages, bounded retry failure when no endpoint serves the fixed model.
+- OpenAI-compatible gateway (`src/gateway/server.py`): /v1/models lists only the fixed model;
+  wrong model rejected 400 `model_not_found` without calling the router; streaming rejected
+  400 `stream_unsupported`; invalid messages/JSON rejected; success returns OpenAI chat
+  completion with `X-HGC-Target` / `X-HGC-Attempts` / `X-HGC-Failover`; missing model defaults
+  to fixed; exhausted router returns 503 `no_endpoint_serving_model`; optional bearer auth
+  (401 wrong/missing, pass on correct); /health includes targets + last check; real HTTP
+  roundtrip through ThreadingHTTPServer on an ephemeral port.
+- Automation supervisor (`src/automation/supervisor.py`): failover chain check with down
+  primary, wrong-model secondary, good tertiary, local fallback; all-unavailable snapshot;
+  status file write/read roundtrip; HealthMonitor.check_once updates latest, writes
+  heartbeat, calls hook.
+
+## CLI smoke tests (local, real processes)
+- `python src\main.py gateway --port 8791` with no reachable upstream:
+  - `GET /health` -> 200, fixed model + configured targets.
+  - `GET /v1/models` -> 200 with only `inkling-2-mini-colibri`.
+  - `POST /v1/chat/completions` with wrong model -> 400 `model_not_found`.
+  - `POST /v1/chat/completions` with fixed model, no upstream -> 503 `no_endpoint_serving_model`.
+- `python src\main.py automation --port 8796` with no reachable upstream:
+  - `GET /health` -> 200 including `last_check.ok=false` and per-target connection errors.
+  - Heartbeat written to `automation_status.json` in the temp DATA_DIR.
 
 ## Verified on the cloud workspace (reported from the Codespace run)
 - Colibri installed and served `inkling-2-mini-colibri` on `127.0.0.1:8000/v1` in the Codespace.
@@ -26,6 +50,12 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
 - Laptop -> Codespace access: derived forwarded URL returned 302 sign-in (port still private).
 
 ## Not tested (blockers)
-- Laptop-to-Codespace routed call: blocked until port 8000 is public / tunneled.
-- 24/7 operation: Codespace stops after idle (~30 min), CPU-only.
+- Real gateway -> Codespace end-to-end call: blocked until port 8000 is public / tunneled /
+  SSH-forwarded, then set `HGC_OPENAI_BASE_URL` and run `health` + `automation`.
+- Streaming responses: intentionally rejected (`stream_unsupported`) until implemented.
+- Kaggle MCP / Colab MCP as router targets: not wired because they are agent tools that drive
+  notebooks/runtimes, not OpenAI-compatible inference endpoints; free-tier session limits and
+  serving terms still apply.
+- 24/7 operation: Codespace stops after idle (~30 min), CPU-only; the laptop automation loop
+  runs continuously, but free upstream endpoints are not always-on.
 - Real GPU activation: no free persistent GPU tier (see BLOCKERS.md).
