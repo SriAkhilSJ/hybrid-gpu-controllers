@@ -4,14 +4,15 @@ Date: 2026-12-20
 Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\python.exe)
 
 ## Results
-- pytest: 36 passed, 0 failed
+- pytest: 42 passed, 0 failed
   - test_store: 4
   - test_job_queue: 3
   - test_router: 5
   - test_adapter: 3
-  - test_endpoints: 7 (2 new)
-  - test_gateway: 10 (new)
-  - test_automation: 4 (new)
+  - test_endpoints: 7
+  - test_gateway: 11 (includes dashboard checks)
+  - test_automation: 4
+  - test_launcher: 5 (new)
 
 ## What was tested
 - SQLite CRUD, checkpoints, quota (mocked temp DB).
@@ -33,6 +34,11 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
   primary, wrong-model secondary, good tertiary, local fallback; all-unavailable snapshot;
   status file write/read roundtrip; HealthMonitor.check_once updates latest, writes
   heartbeat, calls hook.
+- Desktop launcher (`src/app/launcher.py`): gateway base resolution incl. 0.0.0.0 ->
+  127.0.0.1; reuse running gateway without spawning; spawn + wait then open dashboard;
+  failure does not open browser; spawn error reported.
+- Dashboard (`src/gateway/dashboard.py`): served at `/` as public static HTML (even when
+  an API key protects `/health` and `/v1/*`), contains title and chat endpoint path.
 
 ## CLI smoke tests (local, real processes)
 - `python src\main.py gateway --port 8791` with no reachable upstream:
@@ -43,6 +49,17 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
 - `python src\main.py automation --port 8796` with no reachable upstream:
   - `GET /health` -> 200 including `last_check.ok=false` and per-target connection errors.
   - Heartbeat written to `automation_status.json` in the temp DATA_DIR.
+- Desktop launcher + shortcut:
+  - `python scripts\make_icon.py` generated `assets/hgc.ico` (16..256 px) and preview PNG.
+  - `scripts\install_app.ps1` created `Hybrid AI.lnk` on the Desktop
+    (`C:\Users\Administrator\OneDrive\Desktop`) and Start Menu, targeting Python 3.11
+    `pythonw.exe` with `src\app\launcher.py`, icon `assets\hgc.ico`.
+  - `launcher.launch(open_browser=False)` spawned `pythonw src/main.py automation` on
+    `127.0.0.1:8787`; `/health` returned 200 with fixed model and chain; `/` returned 200
+    `text/html` with dashboard; `data/automation.log` and `data/launcher.log` written.
+    The test instance was then stopped.
+  - Not clicked via the literal shortcut icon or a real browser session by the agent;
+    launcher function and shortcut target were verified directly.
 
 ## Verified on the cloud workspace (reported from the Codespace run)
 - Colibri installed and served `inkling-2-mini-colibri` on `127.0.0.1:8000/v1` in the Codespace.

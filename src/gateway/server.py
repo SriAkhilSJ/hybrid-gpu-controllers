@@ -32,8 +32,9 @@ MAX_BODY_BYTES = 8 * 1024 * 1024
 @dataclass
 class GatewayResponse:
     status: int
-    body: dict
+    body: Any
     headers: dict = field(default_factory=dict)
+    content_type: str = "application/json"
 
 
 def _error(status: int, message: str, err_type: str, code: str,
@@ -81,6 +82,10 @@ class GatewayApp:
                 "owned_by": "hgc-cloud-router", "root": self.model,
             }],
         })
+
+    def dashboard(self) -> GatewayResponse:
+        from src.gateway.dashboard import DASHBOARD_HTML
+        return GatewayResponse(200, DASHBOARD_HTML, content_type="text/html; charset=utf-8")
 
     def health(self) -> GatewayResponse:
         targets = E.discover_targets(self.env)
@@ -152,9 +157,12 @@ def make_handler(app: GatewayApp):
         protocol_version = "HTTP/1.0"
 
         def _send(self, resp: GatewayResponse) -> None:
-            raw = json.dumps(resp.body, ensure_ascii=False).encode("utf-8")
+            if isinstance(resp.body, (dict, list)):
+                raw = json.dumps(resp.body, ensure_ascii=False).encode("utf-8")
+            else:
+                raw = str(resp.body).encode("utf-8")
             self.send_response(resp.status)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", resp.content_type)
             self.send_header("Content-Length", str(len(raw)))
             for k, v in resp.headers.items():
                 self.send_header(k, v)
@@ -163,6 +171,8 @@ def make_handler(app: GatewayApp):
 
         def _route_get(self):
             path = self.path.split("?", 1)[0]
+            if path in ("/", "/index.html"):
+                return app.dashboard()
             if path == "/health":
                 return app.health()
             if path == "/v1/models":
@@ -170,9 +180,12 @@ def make_handler(app: GatewayApp):
             return _error(404, f"Unknown path: {path}", "invalid_request_error", "not_found")
 
         def do_GET(self):
-            denied = app.authorize(self.headers)
-            if denied:
-                return self._send(denied)
+            path = self.path.split("?", 1)[0]
+            # The static dashboard shell is public; its data calls stay protected.
+            if path not in ("/", "/index.html"):
+                denied = app.authorize(self.headers)
+                if denied:
+                    return self._send(denied)
             return self._send(self._route_get())
 
         def do_POST(self):

@@ -107,7 +107,6 @@ def cmd_gateway(args):
 
 def cmd_automation(args):
     monitor = supervisor.HealthMonitor(interval=args.interval)
-    monitor.check_once()
     app = GatewayApp(last_status_fn=lambda: monitor.latest)
     server = make_server(app, host=args.host, port=args.port)
     monitor.start()

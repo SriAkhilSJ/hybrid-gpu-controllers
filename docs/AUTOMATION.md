@@ -75,6 +75,33 @@ Supported request options forwarded upstream: `temperature`, `top_p`, `max_token
 `presence_penalty`, `frequency_penalty`, `seed`, `n`, `user`. Streaming (`stream: true`)
 is rejected with `400 stream_unsupported` until it is implemented.
 
+## Desktop app (one click)
+
+A desktop icon **Hybrid AI** starts the laptop side of the automation:
+
+1. `src/app/launcher.py` (run by `pythonw.exe`, no console window) checks whether the gateway
+   is already running on `http://127.0.0.1:8787`.
+2. If not, it launches `pythonw src/main.py automation` detached and waits for `/health`.
+3. It opens the built-in dashboard at `http://127.0.0.1:8787/` in the default browser:
+   live status, failover chain, last health check, and a chat box that calls
+   `/v1/chat/completions` with the fixed model. The page refreshes every 5 seconds.
+4. Clicking the icon again while running just reopens the dashboard.
+5. If startup fails, a native message box appears; logs go to `data/launcher.log` and
+   `data/automation.log`.
+
+Reinstall/rebuild the icon after moving the project:
+
+```powershell
+python scripts\make_icon.py
+powershell -ExecutionPolicy Bypass -File scripts\install_app.ps1
+```
+
+This creates `Hybrid AI.lnk` on the Desktop and in the Start Menu. It starts **only the
+laptop side**: the gateway + monitor. If the Codespace/upstream engine is asleep, the
+dashboard shows "no engine awake" and the Test box returns the explicit 503 error; the
+dashboard links to GitHub Codespaces so the engine can be resumed. No paid resource is
+started automatically.
+
 ## Honest limits of the free tiers
 
 - **24/7 is not guaranteed by free tiers.** The automation loop on the laptop can stay up, but

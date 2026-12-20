@@ -36,8 +36,12 @@ Modules:
 - router/cloud_router.py: discover, quota, select, activate, dispatch, cleanup, monitor, route_chat.
 - router/endpoints.py: endpoint discovery order/dedup, /models probe, in-attempt failover,
   fixed-model guard, whitelisted option passthrough, bounded retries.
-- gateway/server.py: OpenAI-compatible HTTP facade (/v1/models, /v1/chat/completions, /health).
+- gateway/server.py: OpenAI-compatible HTTP facade (/v1/models, /v1/chat/completions, /health)
+  and the dashboard page at /.
+- gateway/dashboard.py: self-contained HTML/CSS/JS dashboard (status, failover chain, chat box).
 - automation/supervisor.py: health checks, heartbeat file, background monitor thread.
+- app/launcher.py: desktop shortcut entry (reuse or spawn automation, wait for /health, open
+  dashboard; native message box on failure).
 - adapter/colibri.py: OpenAI-compatible client, fixed model.
 - mcp/tool_layer.py: tool registry + shell bridge.
 - safety/quota.py: credentials from env, approval gates, redaction.

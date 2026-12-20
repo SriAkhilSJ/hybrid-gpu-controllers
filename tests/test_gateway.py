@@ -104,6 +104,15 @@ def test_health_includes_last_check_and_targets():
     assert "openai-endpoint" in names and "local-colibri" in names
 
 
+def test_dashboard_is_html_shell():
+    app = GatewayApp(model=MODEL, api_key="k", env={}, route_fn=_ok_route([]))
+    r = app.dashboard()
+    assert r.status == 200
+    assert r.content_type.startswith("text/html")
+    assert "Hybrid AI Automation" in r.body
+    assert "/v1/chat/completions" in r.body
+
+
 def test_http_server_roundtrip_models_and_chat():
     calls = []
     app = GatewayApp(model=MODEL, api_key="k", env={}, route_fn=_ok_route(calls))
@@ -119,6 +128,10 @@ def test_http_server_roundtrip_models_and_chat():
             m = c.get(f"{base}/v1/models", headers=h)
             assert m.status_code == 200
             assert m.json()["data"][0]["id"] == MODEL
+            page = c.get(f"{base}/")
+            assert page.status_code == 200
+            assert page.headers["content-type"].startswith("text/html")
+            assert "Hybrid AI Automation" in page.text
             r = c.post(f"{base}/v1/chat/completions", headers=h,
                        json={"model": MODEL, "messages": [{"role": "user", "content": "hi"}]})
             assert r.status_code == 200
