@@ -4,7 +4,7 @@ Date: 2026-12-20
 Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\python.exe)
 
 ## Results
-- pytest: 42 passed, 0 failed
+- pytest: 54 passed, 0 failed
   - test_store: 4
   - test_job_queue: 3
   - test_router: 5
@@ -12,7 +12,8 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
   - test_endpoints: 7
   - test_gateway: 11 (includes dashboard checks)
   - test_automation: 4
-  - test_launcher: 5 (new)
+  - test_launcher: 5
+  - test_mcp_bridge: 12 (new; real stdio MCP against a fake server)
 
 ## What was tested
 - SQLite CRUD, checkpoints, quota (mocked temp DB).
@@ -39,6 +40,13 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
   failure does not open browser; spawn error reported.
 - Dashboard (`src/gateway/dashboard.py`): served at `/` as public static HTML (even when
   an API key protects `/health` and `/v1/*`), contains title and chat endpoint path.
+- MCP bridge (`src/mcp/bridge.py`): env command resolution + arg splitting (JSON list,
+  quoted Windows paths, default `windows-mcp serve`); real MCP SDK stdio session against a
+  fake FastMCP server - tool discovery/schema, text + structured results, tool error result,
+  unknown tool error result, image content saved as PNG file with no inline base64, timeout
+  raises and session stays usable, audit log redacts argument values, start failure and
+  post-close call errors, ToolLayer.attach_mcp prefix/include/exclude. Also confirmed the
+  `python src/main.py` sys.path shadowing of the `mcp` SDK is avoided.
 
 ## CLI smoke tests (local, real processes)
 - `python src\main.py gateway --port 8791` with no reachable upstream:
@@ -65,6 +73,18 @@ Python: 3.11 (C:\Users\Administrator\AppData\Local\Programs\Python\Python311\pyt
 - Colibri installed and served `inkling-2-mini-colibri` on `127.0.0.1:8000/v1` in the Codespace.
 - Local smoke test returned a completion ("Hi there friend.").
 - Laptop -> Codespace access: derived forwarded URL returned 302 sign-in (port still private).
+
+## Real MCP computer control (verified on this laptop)
+- Real Windows-MCP via `uvx windows-mcp serve` over the project's stdio bridge:
+  - `python src\main.py mcp-list` -> 22 tools listed (Screenshot, Snapshot, Click, Type,
+    Shortcut, Scroll, Move, PowerShell, FileSystem, App, Process, Registry, Wait, WaitFor,
+    Scrape, Clipboard, MultiSelect, MultiEdit, Notification, DisplayInventory, ControlStatus).
+  - `python src\main.py mcp-call DisplayInventory` -> ok, display 0 1920x1080, scale 1.5.
+  - `python src\main.py mcp-call Screenshot` -> ok in 2891 ms, PNG saved to
+    `data/mcp_images/` (217,360 bytes, 1920x1080); audit entries written with arg keys only.
+- Not invoked against the real desktop: mouse/keyboard/registry/process-changing tools.
+  Those share the same call path covered by the fake-server tests.
+- Computer control is not exposed on the gateway HTTP API.
 
 ## Not tested (blockers)
 - Real gateway -> Codespace end-to-end call: blocked until port 8000 is public / tunneled /

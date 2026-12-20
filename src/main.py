@@ -14,6 +14,7 @@ from src.controller.controller import Controller
 from src.router.cloud_router import CloudRouter
 from src.adapter.colibri import ColibriAdapter
 from src.mcp.tool_layer import default_tool_layer
+from src.mcp.bridge import StdioMcpClient, McpBridgeError
 from src.safety import quota as safety
 from src.gateway.server import GatewayApp, make_server
 from src.automation import supervisor
@@ -56,6 +57,43 @@ def cmd_router(args):
 def cmd_tools(args):
     tl = default_tool_layer()
     print(tl.list_tools())
+
+
+def cmd_mcp_list(args):
+    client = StdioMcpClient(call_timeout=args.timeout)
+    with client:
+        tools = client.tools
+    if args.json:
+        print(json.dumps(tools, indent=2, ensure_ascii=False))
+        return
+    if not tools:
+        print("(no tools exposed by MCP server)")
+        return
+    for t in tools:
+        schema = t.get("input_schema") or {}
+        props = schema.get("properties") or {}
+        required = set(schema.get("required") or [])
+        params = ", ".join(f"{k}{'*' if k in required else ''}" for k in props)
+        desc = (t.get("description") or "").strip().splitlines()
+        first = desc[0][:110] if desc else ""
+        print(f"{t['name']}({params})")
+        if first:
+            print(f"    {first}")
+
+
+def cmd_mcp_call(args):
+    try:
+        arguments = json.loads(args.args) if args.args else {}
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"--args is not valid JSON: {e}")
+    if not isinstance(arguments, dict):
+        raise SystemExit("--args must be a JSON object, e.g. '{\"loc\": [100, 200]}'")
+    client = StdioMcpClient(call_timeout=args.timeout)
+    with client:
+        result = client.call_tool(args.tool, arguments, timeout=args.timeout)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if not result.get("ok"):
+        raise SystemExit(1)
 
 
 def cmd_chat(args):
@@ -126,6 +164,13 @@ def main():
     sub.add_parser("recover")
     sub.add_parser("router")
     sub.add_parser("tools")
+    ml = sub.add_parser("mcp-list")
+    ml.add_argument("--json", action="store_true")
+    ml.add_argument("--timeout", type=float, default=None)
+    mc = sub.add_parser("mcp-call")
+    mc.add_argument("tool")
+    mc.add_argument("--args", default="{}")
+    mc.add_argument("--timeout", type=float, default=None)
     ch = sub.add_parser("chat")
     ch.add_argument("message")
     sub.add_parser("endpoints")
@@ -142,6 +187,7 @@ def main():
     args = p.parse_args()
     {"status": cmd_status, "submit": cmd_submit, "list": cmd_list,
      "recover": cmd_recover, "router": cmd_router, "tools": cmd_tools,
+     "mcp-list": cmd_mcp_list, "mcp-call": cmd_mcp_call,
      "chat": cmd_chat, "endpoints": cmd_endpoints, "route-chat": cmd_route_chat,
      "health": cmd_health, "gateway": cmd_gateway,
      "automation": cmd_automation}[args.cmd](args)

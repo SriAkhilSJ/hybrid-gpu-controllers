@@ -102,6 +102,16 @@ dashboard shows "no engine awake" and the Test box returns the explicit 503 erro
 dashboard links to GitHub Codespaces so the engine can be resumed. No paid resource is
 started automatically.
 
+## Computer control (MCP)
+
+The automation includes a Windows-MCP bridge for controlling the laptop desktop through the
+Model Context Protocol: `python src\main.py mcp-list` lists the server's tools and
+`python src\main.py mcp-call <Tool> --args '<json>'` calls one (for example `Screenshot`,
+`Click`, `Type`, `PowerShell`). In Python, `ToolLayer.attach_mcp(client)` registers every
+MCP tool as `mcp__<Tool>`. Screenshots are saved under `data/mcp_images/`; calls are audited
+in `data/mcp_audit.jsonl` (argument keys only). Computer control is deliberately **not**
+exposed on the gateway HTTP API. See `docs/MCP.md` for details and safety notes.
+
 ## Honest limits of the free tiers
 
 - **24/7 is not guaranteed by free tiers.** The automation loop on the laptop can stay up, but

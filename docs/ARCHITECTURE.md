@@ -43,5 +43,8 @@ Modules:
 - app/launcher.py: desktop shortcut entry (reuse or spawn automation, wait for /health, open
   dashboard; native message box on failure).
 - adapter/colibri.py: OpenAI-compatible client, fixed model.
-- mcp/tool_layer.py: tool registry + shell bridge.
+- mcp/tool_layer.py: tool registry + shell bridge + attach_mcp() registration of MCP tools.
+- mcp/bridge.py: persistent stdio MCP client (background asyncio thread) for Windows-MCP;
+  tool discovery, calls with timeout, image content saved to data/mcp_images, JSONL audit
+  log (argument keys only), env-based server command resolution.
 - safety/quota.py: credentials from env, approval gates, redaction.

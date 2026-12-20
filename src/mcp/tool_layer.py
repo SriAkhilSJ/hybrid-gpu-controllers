@@ -31,6 +31,37 @@ class ToolLayer:
     def list_tools(self) -> list[str]:
         return sorted(self._tools.keys())
 
+    def attach_mcp(self, client, prefix: str = "mcp", include=None, exclude=None) -> list[str]:
+        """Register every tool exposed by an MCP client (e.g. Windows-MCP).
+
+        Each registered callable is named ``<prefix>__<tool>`` and takes the MCP
+        tool's arguments as keyword arguments, returning the normalized result
+        dict from ``client.call_tool``.
+        """
+        registered: list[str] = []
+        include_set = set(include) if include is not None else None
+        exclude_set = set(exclude or ())
+        for tool in client.tools:
+            if isinstance(tool, dict):
+                tname = tool.get("name", "")
+            else:
+                tname = getattr(tool, "name", "")
+            if not tname or tname in exclude_set:
+                continue
+            if include_set is not None and tname not in include_set:
+                continue
+            local = f"{prefix}__{tname}"
+
+            def _call(_mcp_tool=tname, **kwargs):
+                return client.call_tool(_mcp_tool, kwargs)
+
+            _call.__name__ = local
+            _call.__doc__ = (tool.get("description") if isinstance(tool, dict)
+                             else getattr(tool, "description", "")) or f"MCP tool {tname}"
+            self.register(local, _call)
+            registered.append(local)
+        return registered
+
 
 def default_tool_layer() -> ToolLayer:
     tl = ToolLayer()

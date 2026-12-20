@@ -46,6 +46,12 @@ GATEWAY_PORT = int(os.getenv("HGC_GATEWAY_PORT", "8787"))
 GATEWAY_API_KEY = os.getenv("HGC_GATEWAY_API_KEY", "")
 HEALTH_INTERVAL_SECONDS = int(os.getenv("HGC_HEALTH_INTERVAL_SECONDS", "30"))
 
+# MCP computer control (Windows-MCP over stdio). Empty command = auto-detect uvx.
+MCP_COMMAND = os.getenv("HGC_MCP_COMMAND", "")
+MCP_ARGS = os.getenv("HGC_MCP_ARGS", "windows-mcp serve")
+MCP_START_TIMEOUT_SECONDS = float(os.getenv("HGC_MCP_START_TIMEOUT_SECONDS", "90"))
+MCP_CALL_TIMEOUT_SECONDS = float(os.getenv("HGC_MCP_CALL_TIMEOUT_SECONDS", "120"))
+
 # Safety
 REQUIRE_APPROVAL_FOR_PAID = os.getenv("HGC_REQUIRE_APPROVAL_FOR_PAID", "true").lower() == "true"
 REQUIRE_APPROVAL_FOR_DEPLOY = os.getenv("HGC_REQUIRE_APPROVAL_FOR_DEPLOY", "true").lower() == "true"
