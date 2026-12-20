@@ -68,6 +68,17 @@ def cmd_chat(args):
         a.close()
 
 
+def cmd_endpoints(args):
+    cr = CloudRouter()
+    print(json.dumps(cr.probe_endpoints(), indent=2, default=str))
+
+
+def cmd_route_chat(args):
+    cr = CloudRouter()
+    res = cr.route_chat([{"role": "user", "content": args.message}])
+    print(json.dumps(res, indent=2, default=str))
+
+
 def main():
     p = argparse.ArgumentParser(prog="hgc")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -80,10 +91,13 @@ def main():
     sub.add_parser("tools")
     ch = sub.add_parser("chat")
     ch.add_argument("message")
+    sub.add_parser("endpoints")
+    rc = sub.add_parser("route-chat")
+    rc.add_argument("message")
     args = p.parse_args()
     {"status": cmd_status, "submit": cmd_submit, "list": cmd_list,
      "recover": cmd_recover, "router": cmd_router, "tools": cmd_tools,
-     "chat": cmd_chat}[args.cmd](args)
+     "chat": cmd_chat, "endpoints": cmd_endpoints, "route-chat": cmd_route_chat}[args.cmd](args)
 
 
 if __name__ == "__main__":
