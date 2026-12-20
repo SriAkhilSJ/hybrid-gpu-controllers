@@ -1,19 +1,38 @@
 # Hybrid GPU AI Controller - settings
-# All secrets come from environment variables; never hard-coded.
+# All secrets come from environment variables (or a gitignored .env); never hard-coded.
 from __future__ import annotations
 import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path: Path) -> None:
+    """Minimal .env loader (KEY=VALUE lines). Existing env vars win."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip().strip('"').strip("'")
+        os.environ.setdefault(k, v)
+
+
+_load_dotenv(BASE_DIR / ".env")
+
 DATA_DIR = Path(os.getenv("HGC_DATA_DIR", str(BASE_DIR / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "state.db"
 
-# OpenAI-compatible endpoint (Colibri, proxy, or tunnel). Never change request format.
+# OpenAI-compatible endpoint (Colibri in a cloud workspace, a tunnel, or a local server).
+# The request format never changes when switching endpoints.
 OPENAI_BASE_URL = os.getenv("HGC_OPENAI_BASE_URL", "http://127.0.0.1:8000/v1")
 OPENAI_API_KEY = os.getenv("HGC_OPENAI_API_KEY", "not-needed")
-FIXED_MODEL = os.getenv("HGC_FIXED_MODEL", "inkling2-mini-iq2")  # fixed; Colibri catalog id; never substitute
+# Fixed model = the `server.model_id` Colibri reported. Never substitute another model.
+FIXED_MODEL = os.getenv("HGC_FIXED_MODEL", "inkling-2-mini-colibri")
 
 # Cloud Router
 MAX_RETRIES = int(os.getenv("HGC_MAX_RETRIES", "3"))

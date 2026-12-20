@@ -56,6 +56,18 @@ def cmd_tools(args):
     print(tl.list_tools())
 
 
+def cmd_chat(args):
+    a = ColibriAdapter()
+    print("endpoint:", a.base_url, "| model:", a.model)
+    try:
+        out = a.chat([{"role": "user", "content": args.message}])
+        msg = out.get("choices", [{}])[0].get("message", {}).get("content")
+        print("reply:", msg)
+        print("usage:", out.get("usage"))
+    finally:
+        a.close()
+
+
 def main():
     p = argparse.ArgumentParser(prog="hgc")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -66,9 +78,12 @@ def main():
     sub.add_parser("recover")
     sub.add_parser("router")
     sub.add_parser("tools")
+    ch = sub.add_parser("chat")
+    ch.add_argument("message")
     args = p.parse_args()
     {"status": cmd_status, "submit": cmd_submit, "list": cmd_list,
-     "recover": cmd_recover, "router": cmd_router, "tools": cmd_tools}[args.cmd](args)
+     "recover": cmd_recover, "router": cmd_router, "tools": cmd_tools,
+     "chat": cmd_chat}[args.cmd](args)
 
 
 if __name__ == "__main__":
